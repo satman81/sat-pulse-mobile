@@ -76,9 +76,14 @@ jobs:
             --ks-pass env:KS_PASS --key-pass env:KS_PASS --out "$OUT" "$RUNNER_TEMP/aligned.apk"
           rm -f "$RUNNER_TEMP/ks.p12" "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" verify --verbose --print-certs "$OUT" | tee verify.txt
-          # telemetry check: no Sentry ingest address anywhere in the APK
-          if unzip -p "$OUT" | grep -a -q -E "ingest(\.[a-z]+)?\.sentry\.io"; then echo "::error::Sentry address found in APK"; exit 1; fi
-          echo "telemetry check: no Sentry address in the APK"
+          # telemetry check: telemetry needs a DSN (https://<32-hex public key>@...). The Sentry SDK itself contains the plain
+          # host name "ingest.sentry.io" as code, so that alone is shown for information but not treated as a DSN.
+          unzip -p "$OUT" > "$RUNNER_TEMP/all.bin"
+          echo "info: plain Sentry host mentions in the APK (SDK code): $(grep -a -o -E '[a-z0-9.]*ingest[a-z0-9.]*\.sentry\.io' "$RUNNER_TEMP/all.bin" | sort | uniq -c | tr '\n' ' ')"
+          if grep -a -q "9da13ebdcc64495bd7c265f71219759e" "$RUNNER_TEMP/all.bin"; then echo "::error::upstream Sentry DSN key found in APK"; exit 1; fi
+          if grep -a -o -E "https?://[0-9a-f]{32}@[a-z0-9.-]*sentry\.io" "$RUNNER_TEMP/all.bin" | head -3 | grep -q .; then echo "::error::a Sentry DSN is in the APK"; exit 1; fi
+          rm -f "$RUNNER_TEMP/all.bin"
+          echo "telemetry check: no Sentry DSN in the APK (telemetry cannot start)"
           sha256sum "$OUT" | tee "$OUT.sha256"
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
           echo "sha=$(cut -d' ' -f1 "$OUT.sha256")" >> "$GITHUB_OUTPUT"
