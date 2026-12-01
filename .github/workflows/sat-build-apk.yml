@@ -48,11 +48,15 @@ jobs:
 
       - name: Gradle release build (arm64-v8a)
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true
+        # The Gradle daemon's heap (org.gradle.jvmargs; Expo's default is 2 GB) is what R8 uses: 8 GB of the runner's 16 GB.
+        run: >
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Dorg.gradle.workers.max=2
+          -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true
         env:
           EXPO_PUBLIC_SENTRY_DSN: ""
           NODE_ENV: production
-          GRADLE_OPTS: -Xmx6g -Dorg.gradle.workers.max=4
 
       - name: Sign with SAT key and verify
         id: sign
